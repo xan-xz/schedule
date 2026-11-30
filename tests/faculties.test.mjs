@@ -52,6 +52,14 @@ test("one faculty workbook creates and assigns groups, survives draft restoratio
     mode: "replace-scope",
     literalReferences: true,
   });
+  for (const group of plan.data.groups) {
+    group.course = "2";
+    group.specialty ||= "КСиПО";
+  }
+  for (const group of plan.data.groups.filter((row) =>
+    row.name.startsWith("Ф-"),
+  ))
+    group.specialty = "Наука";
   assert.equal(seed.faculties, undefined);
   assert.equal(draft.groups.length, 19);
   assert.deepEqual(plan.groupChanges, [
@@ -83,6 +91,7 @@ test("one faculty workbook creates and assigns groups, survives draft restoratio
   );
 
   const data = visible(published, guest);
+  for (const group of data.groups) group.course = "2";
   assert.deepEqual(data.faculties, [{ id: faculty.id, name: faculty.name }]);
   assert.match(renderInitialChoice({ data }), /Факультет науки/);
   assert.deepEqual(
@@ -90,9 +99,19 @@ test("one faculty workbook creates and assigns groups, survives draft restoratio
     ["Факультет науки", "Без факультета"],
   );
   const first = await telegramScheduleMenu(data, "", now);
+  const facultyMenu = await telegramScheduleMenu(
+    data,
+    callback(first, "2 курс"),
+    now,
+  );
+  const specialtyMenu = await telegramScheduleMenu(
+    data,
+    callback(facultyMenu, faculty.name),
+    now,
+  );
   const groups = await telegramScheduleMenu(
     data,
-    callback(first, faculty.name),
+    callback(specialtyMenu, "Наука"),
     now,
   );
   assert.deepEqual(
@@ -113,11 +132,11 @@ test("one faculty workbook creates and assigns groups, survives draft restoratio
   );
   assert.equal(
     callback(subgroups, "‹ К группам"),
-    callback(first, faculty.name),
+    callback(specialtyMenu, "Наука"),
   );
   assert.equal(
     callback(result, "Сменить группу"),
-    callback(first, faculty.name),
+    callback(specialtyMenu, "Наука"),
   );
   assert.match(result.text, /10:00–10:50 · Философия/);
   assert.doesNotMatch(result.text, /08:00/);
@@ -222,7 +241,7 @@ test("Telegram webhook handles only verified private updates and reads the publi
     calls[1].body.entities[0].length,
     "📅 Расписание UniFlow".length,
   );
-  assert.ok(callback(calls[1].body, "Факультет бизнеса и цифровых технологий"));
+  assert.ok(callback(calls[1].body, "2 курс"));
   assert.equal(
     callback(calls[1].body, "Связаться с администратором"),
     "contact",
@@ -234,7 +253,7 @@ test("Telegram webhook handles only verified private updates and reads the publi
   assert.equal(calls.length, 3);
   assert.equal(calls[2].path, "sendMessage");
   assert.match(calls[2].body.text, /^Как посмотреть расписание/);
-  assert.equal(callback(calls[2].body, "Выбрать группу"), "faculties:0");
+  assert.equal(callback(calls[2].body, "Выбрать группу"), "courses:0");
   assert.match(calls[2].body.text, /«Факультет бизнеса и цифровых технологий»/);
   assert.equal(
     callback(calls[2].body, "Связаться с администратором"),

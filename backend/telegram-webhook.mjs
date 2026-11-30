@@ -1,8 +1,11 @@
 import {
+  courseChoices,
   facultyChoices,
+  groupCourse,
   groupFaculty,
   isGroupActive,
   PUBLIC_DEFAULT_FACULTY_LABELS,
+  specialtyChoices,
 } from "./group-state.mjs";
 import { equal, sha } from "./security.mjs";
 import { handleTelegramSupport } from "./telegram-support.mjs";
@@ -21,12 +24,13 @@ const maxUpdateBytes = 65_536;
 const pageSize = 10;
 const site = "https://xan-xz.github.io/schedule/";
 const key = async (value) => (await sha(value)).slice(0, 20);
+const menuKey = async (value) => (await sha(value)).slice(0, 12);
 const clip = (value, length = 90) =>
   Array.from(String(value)).slice(0, length).join("");
 const button = (text, callback_data) => ({ text: clip(text), callback_data });
 const bold = (text) => ({ text });
 const periodLabels = { today: "Сегодня", next: "Завтра", week: "Неделя" };
-const facultyButton = () => [button("‹ К факультетам", "faculties:0")];
+const courseMenuButton = () => [button("‹ К курсам", "courses:0")];
 const siteButton = (url = site) => ({ text: "Открыть на сайте", url });
 const notificationRow = (action = "notifications") => [
   button("🔔 Уведомления", action),
@@ -71,7 +75,7 @@ function helpMenu(showNotifications) {
     [
       bold("Как посмотреть расписание"),
       "",
-      "Выбери факультет, группу и подгруппу. Группы из прежнего расписания доступны в разделе «" +
+      "Выбери курс, факультет, направление, группу и подгруппу. Группы из прежнего расписания доступны в разделе «" +
         PUBLIC_DEFAULT_FACULTY_LABELS.ru +
         "».",
       "",
@@ -86,7 +90,7 @@ function helpMenu(showNotifications) {
         : []),
     ],
     [
-      [button("Выбрать группу", "faculties:0")],
+      [button("Выбрать группу", "courses:0")],
       ...(showNotifications ? [notificationRow()] : []),
       [siteButton()],
       contactRow(),
@@ -110,9 +114,13 @@ async function listPage(records, index, action, option) {
 }
 
 async function byKey(records, value) {
-  if (!/^[0-9a-f]{20}$/.test(value || "")) return undefined;
+  if (!/^(?:[0-9a-f]{12}|[0-9a-f]{20})$/.test(value || "")) return undefined;
   for (const record of records)
-    if ((await key(record.id)) === value) return record;
+    if (
+      value === (await key(record.id)) ||
+      value === (await menuKey(record.id))
+    )
+      return record;
 }
 
 function timetable(data, group, subgroup, period, now) {
@@ -183,25 +191,113 @@ export async function telegramScheduleMenu(
   now = new Date(),
   { showNotifications = false } = {},
 ) {
-  const faculties = facultyChoices(data, PUBLIC_DEFAULT_FACULTY_LABELS.ru);
   const groups = data.groups.filter(isGroupActive);
-  const [action, first, second, third] = callback.split(":");
+  const courses = courseChoices(data);
+  const [action, first, second, third, fourth] = callback.split(":");
   const page = (value) => (/^\d{1,4}$/.test(value || "") ? Number(value) : 0);
+  const byMenuKey = async (records, value, id = (record) => record.id) => {
+    if (!/^[0-9a-f]{12}$/.test(value || "")) return undefined;
+    for (const record of records)
+      if ((await menuKey(id(record))) === value) return record;
+  };
+  const course = action === "course" ? await byMenuKey(courses, first) : null;
+  if (course) {
+    const faculties = facultyChoices(
+      data,
+      PUBLIC_DEFAULT_FACULTY_LABELS.ru,
+      course.id,
+    );
+    const rows = await listPage(
+      faculties,
+      page(second),
+      "course:" + first + ":",
+      async (faculty) =>
+        button(
+          faculty.name,
+          "faculty:" + first + ":" + (await menuKey(faculty.id)) + ":0",
+        ),
+    );
+    return menu(
+      [bold(course.name), "", "Выбери факультет."],
+      [...rows, courseMenuButton()],
+    );
+  }
   if (action === "faculty") {
-    const faculty = await byKey(faculties, first);
-    if (faculty) {
+    const selectedCourse = await byMenuKey(courses, first);
+    const faculties = selectedCourse
+      ? facultyChoices(
+          data,
+          PUBLIC_DEFAULT_FACULTY_LABELS.ru,
+          selectedCourse.id,
+        )
+      : [];
+    const faculty = await byMenuKey(faculties, second);
+    if (selectedCourse && faculty) {
+      const specialties = specialtyChoices(data, selectedCourse.id, faculty.id);
+      const rows = await listPage(
+        specialties.map((name) => ({ id: name, name })),
+        page(third),
+        "faculty:" + first + ":" + second + ":",
+        async (item) =>
+          button(
+            item.name,
+            "specialty:" +
+              first +
+              ":" +
+              second +
+              ":" +
+              (await menuKey(item.id)) +
+              ":0",
+          ),
+      );
+      return menu(
+        [bold(clip(faculty.name)), "", "Выбери направление."],
+        [...rows, courseMenuButton()],
+      );
+    }
+  }
+  if (action === "specialty") {
+    const selectedCourse = await byMenuKey(courses, first);
+    const faculties = selectedCourse
+      ? facultyChoices(
+          data,
+          PUBLIC_DEFAULT_FACULTY_LABELS.ru,
+          selectedCourse.id,
+        )
+      : [];
+    const faculty = await byMenuKey(faculties, second);
+    const specialties =
+      selectedCourse && faculty
+        ? specialtyChoices(data, selectedCourse.id, faculty.id)
+        : [];
+    const specialty = await byMenuKey(
+      specialties.map((name) => ({ id: name })),
+      third,
+    );
+    if (selectedCourse && faculty && specialty) {
       const listed = groups.filter(
-        (group) => groupFaculty(group) === faculty.id,
+        (group) =>
+          groupCourse(group) === selectedCourse.id &&
+          groupFaculty(group) === faculty.id &&
+          (group.specialty || "") === specialty.id,
       );
       const rows = await listPage(
         listed,
-        page(second),
-        "faculty:" + first + ":",
+        page(fourth),
+        "specialty:" + first + ":" + second + ":" + third + ":",
         async (group) => button(group.name, "group:" + (await key(group.id))),
       );
       return menu(
-        [bold(clip(faculty.name)), "", "Выбери свою группу."],
-        [...rows, facultyButton()],
+        [bold(clip(specialty.id)), "", "Выбери свою группу."],
+        [
+          ...rows,
+          [
+            button(
+              "‹ К направлениям",
+              "faculty:" + first + ":" + second + ":0",
+            ),
+          ],
+        ],
       );
     }
   }
@@ -211,14 +307,18 @@ export async function telegramScheduleMenu(
       const subgroups = ["all", ...group.subgroups];
       const subgroupKeys = await Promise.all(subgroups.map(key));
       const facultyId = groupFaculty(group);
-      const groupIndex = groups
-        .filter((item) => groupFaculty(item) === facultyId)
-        .findIndex((item) => item.id === group.id);
-      const groupsPage =
-        "faculty:" +
-        (await key(facultyId)) +
-        ":" +
-        Math.floor(groupIndex / pageSize);
+      const groupCourseId = groupCourse(group);
+      const courseKey = await menuKey(groupCourseId);
+      const facultyKey = await menuKey(facultyId);
+      const specialtyKey = await menuKey(group.specialty || "");
+      const listedGroups = groups.filter(
+        (item) =>
+          groupCourse(item) === groupCourseId &&
+          groupFaculty(item) === facultyId &&
+          (item.specialty || "") === (group.specialty || ""),
+      );
+      const groupIndex = listedGroups.findIndex((item) => item.id === group.id);
+      const groupsPage = `specialty:${courseKey}:${facultyKey}:${specialtyKey}:${Math.floor(groupIndex / pageSize)}`;
       if (action === "group" && subgroups.length > 1)
         return menu(
           [bold("Группа " + clip(group.name)), "", "Какая у тебя подгруппа?"],
@@ -272,19 +372,32 @@ export async function telegramScheduleMenu(
       }
     }
   }
-  const rows = await listPage(
-    faculties,
-    page(first),
-    "faculties:",
-    async (faculty) =>
-      button(faculty.name, "faculty:" + (await key(faculty.id)) + ":0"),
+  if (action === "courses") {
+    const rows = await listPage(
+      courses,
+      page(first),
+      "courses:",
+      async (item) =>
+        button(item.name, "course:" + (await menuKey(item.id)) + ":0"),
+    );
+    return menu(
+      [bold("📅 Расписание UniFlow"), "", "Сначала выбери курс."],
+      [
+        ...rows,
+        ...(showNotifications ? [notificationRow()] : []),
+        contactRow(),
+      ],
+    );
+  }
+  const rows = await listPage(courses, page(first), "courses:", async (item) =>
+    button(item.name, "course:" + (await menuKey(item.id)) + ":0"),
   );
   return menu(
     [
       bold("📅 Расписание UniFlow"),
       "",
       rows.length
-        ? "Привет! Выбери факультет, чтобы найти расписание своей группы."
+        ? "Привет! Выбери курс, чтобы найти расписание своей группы."
         : "Расписание пока не опубликовано. Загляни чуть позже.",
       ...(rows.length
         ? [
@@ -321,7 +434,7 @@ async function studentNotifications({
   target,
 }) {
   const heading = bold("🔔 Уведомления о парах");
-  const choose = [button("Выбрать группу", "faculties:0")];
+  const choose = [button("Выбрать группу", "courses:0")];
   if (!notifications)
     return menu([heading, "", "Уведомления пока недоступны."], [choose]);
   if (action === "notifyoff" || action === "unsubscribe") {
@@ -441,7 +554,7 @@ function scheduleQuestionMenu(data, message, now) {
     [
       button(
         answer.language === "kk" ? "Топты таңдау" : "Выбрать группу",
-        "faculties:0",
+        "courses:0",
       ),
     ],
   ];

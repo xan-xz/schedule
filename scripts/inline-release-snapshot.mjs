@@ -4,11 +4,13 @@ import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { transform } from "esbuild";
 import {
+  courseChoices,
   facultyChoices,
+  groupCourse,
   groupFaculty,
   isGroupActive,
   PUBLIC_DEFAULT_FACULTY_LABELS,
-  UNASSIGNED_FACULTY,
+  specialtyChoices,
 } from "../backend/group-state.mjs";
 import {
   INITIAL_SNAPSHOT_ID,
@@ -85,12 +87,28 @@ export function renderInitialChoice(snapshot) {
     snapshot.data,
     PUBLIC_DEFAULT_FACULTY_LABELS.ru,
   );
-  const facultyPicker = faculties.some(({ id }) => id !== UNASSIGNED_FACULTY)
-    ? `<label class="field"><span>Факультет</span><select name="faculty" required><option value="">Выбери факультет</option>${faculties.map(({ id, name }) => `<option value="${escapeHtml(id)}">${escapeHtml(name)}</option>`).join("")}</select></label>`
-    : faculties.length
-      ? `<p class="notice">${escapeHtml(faculties[0].name)}</p>`
-      : "";
-  return `<h1 tabindex="-1">Выбери свою группу</h1><p class="notice">Выбор сохранится на этом устройстве. Потом группу можно изменить в «Ещё».</p><form class="settings-section" data-initial-choice method="get" action="./">${facultyPicker}<label class="field"><span>Найти группу</span><input type="search" autocomplete="off" placeholder="Найти группу" data-choice-search></label><label class="field"><span>Группа</span><select name="g" required><option value="">Выбери группу</option>${groups.map((group) => `<option value="${escapeHtml(group.id)}" data-faculty="${escapeHtml(groupFaculty(group))}" data-search="${escapeHtml(group.name + " " + (group.specialty || ""))}" data-subgroups="${escapeHtml(JSON.stringify(group.subgroups || []))}">${escapeHtml(group.name)}</option>`).join("")}</select></label><label class="field initial-choice-subgroup"><span>Подгруппа</span><select name="subgroup" required>${subgroups.map((value) => `<option value="${escapeHtml(value)}">${value === "all" ? "Обе" : escapeHtml(value)}</option>`).join("")}</select></label><button type="submit" class="primary wide">Сохранить и открыть расписание</button><p role="alert" class="form-error"></p></form>`;
+  const courses = courseChoices(snapshot.data);
+  const coursePicker = `<label class="field"><span>Курс</span><select name="course" required><option value="">Выбери курс</option>${courses.map(({ id, name }) => `<option value="${escapeHtml(id)}">${escapeHtml(name)}</option>`).join("")}</select></label>`;
+  const facultyPicker = `<label class="field"><span>Факультет</span><select name="faculty" required><option value="">Выбери факультет</option>${faculties
+    .map(
+      ({ id, name }) =>
+        `<option value="${escapeHtml(id)}" data-courses="${escapeHtml(
+          courses
+            .filter(({ id: course }) =>
+              snapshot.data.groups.some(
+                (group) =>
+                  isGroupActive(group) &&
+                  groupCourse(group) === course &&
+                  groupFaculty(group) === id,
+              ),
+            )
+            .map(({ id: course }) => course)
+            .join(","),
+        )}">${escapeHtml(name)}</option>`,
+    )
+    .join("")}</select></label>`;
+  const specialtyPicker = `<label class="field"><span>Направление</span><select name="specialty" required><option value="">Выбери направление</option>${courses.flatMap(({ id: course }) => faculties.flatMap(({ id: faculty }) => specialtyChoices(snapshot.data, course, faculty).map((name) => `<option value="${escapeHtml(name)}" data-course="${escapeHtml(course)}" data-faculty="${escapeHtml(faculty)}">${escapeHtml(name)}</option>`))).join("")}</select></label>`;
+  return `<h1 tabindex="-1">Выбери свою группу</h1><p class="notice">Выбор сохранится на этом устройстве. Потом группу можно изменить в «Ещё».</p><form class="settings-section" data-initial-choice method="get" action="./">${coursePicker}${facultyPicker}${specialtyPicker}<label class="field"><span>Найти группу</span><input type="search" autocomplete="off" placeholder="Найти группу" data-choice-search></label><label class="field"><span>Группа</span><select name="g" required><option value="">Выбери группу</option>${groups.map((group) => `<option value="${escapeHtml(group.id)}" data-course="${escapeHtml(groupCourse(group))}" data-faculty="${escapeHtml(groupFaculty(group))}" data-specialty="${escapeHtml(group.specialty || "")}" data-search="${escapeHtml(group.name + " " + (group.specialty || ""))}" data-subgroups="${escapeHtml(JSON.stringify(group.subgroups || []))}">${escapeHtml(group.name)}</option>`).join("")}</select></label><label class="field initial-choice-subgroup"><span>Подгруппа</span><select name="subgroup" required>${subgroups.map((value) => `<option value="${escapeHtml(value)}">${value === "all" ? "Обе" : escapeHtml(value)}</option>`).join("")}</select></label><button type="submit" class="primary wide">Сохранить и открыть расписание</button><p role="alert" class="form-error"></p></form>`;
 }
 export function serializeInertSnapshot(snapshot) {
   return JSON.stringify({

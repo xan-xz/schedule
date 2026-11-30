@@ -3,10 +3,11 @@ import { validateTeachingSettings } from "../teaching-settings.mjs";
 const FORMAT = "uniflow-owner-draft-v1";
 const DB = "uniflow-owner-drafts-v1";
 const STORE = "drafts";
+const DRAFT_BYTES = 3_000_000;
 const fields = {
   faculties: "id name",
   groups:
-    "id name subgroups specialty language code facultyId archivedAt deletedAt",
+    "id name subgroups specialty course language code facultyId archivedAt deletedAt",
   subjects: "id name shortName color",
   teachers: "id name subjects",
   rooms: "id name capacity capacityEstimated building floor note",
@@ -341,9 +342,11 @@ export function draftChanges(before, after, replacements = []) {
   }
   for (const item of catalogReplacementIntents(replacements))
     changes.push({ kind: "catalogReplacement", ...item });
-  if (new TextEncoder().encode(JSON.stringify(changes)).byteLength > 1000000)
+  if (
+    new TextEncoder().encode(JSON.stringify(changes)).byteLength > DRAFT_BYTES
+  )
     throw Error(
-      "Локальный черновик превышает 1 МБ. Работа осталась в этой вкладке.",
+      "Локальный черновик превышает 3 МБ. Работа осталась в этой вкладке.",
     );
   return changes;
 }
@@ -351,8 +354,8 @@ export function draftChanges(before, after, replacements = []) {
 function checkedChanges(input) {
   if (!Array.isArray(input) || input.length > 10000)
     throw Error("Неверный локальный черновик.");
-  if (new TextEncoder().encode(JSON.stringify(input)).byteLength > 1000000)
-    throw Error("Локальный черновик превышает 1 МБ.");
+  if (new TextEncoder().encode(JSON.stringify(input)).byteLength > DRAFT_BYTES)
+    throw Error("Локальный черновик превышает 3 МБ.");
   const seen = new Set();
   catalogReplacementIntents(
     input

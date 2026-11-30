@@ -92,7 +92,7 @@ export async function handleTelegramSupport({
       ? "kk"
       : "ru";
   const phrases = copy[language];
-  const back = [phrases.schedule, "faculties:0"];
+  const back = [phrases.schedule, "courses:0"];
   if (!store) return begin ? options(phrases.busy, back) : undefined;
   const state = await store.status(chatId);
   if (begin) {

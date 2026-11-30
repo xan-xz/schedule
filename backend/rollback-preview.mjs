@@ -8,7 +8,7 @@ const specs = [
   [
     "groups",
     "Группы",
-    "name subgroups specialty language code facultyId archivedAt deletedAt",
+    "name subgroups specialty course language code facultyId archivedAt deletedAt",
   ],
   ["subjects", "Предметы", "name shortName color"],
   ["teachers", "Преподаватели", "name subjects"],
@@ -39,6 +39,7 @@ const titles = {
   name: "Название",
   subgroups: "Подгруппы",
   specialty: "Специальность",
+  course: "Курс",
   language: "Язык",
   code: "Код",
   archivedAt: "Архив",

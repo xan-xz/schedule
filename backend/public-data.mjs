@@ -11,6 +11,7 @@ const schemas = {
     "name",
     "code",
     "specialty",
+    "course",
     "language",
     "subgroups",
     "facultyId",

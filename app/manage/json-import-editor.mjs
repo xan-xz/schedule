@@ -153,11 +153,11 @@ export function createJsonImportEditor({
       if (!selected || !/\.json$/i.test(selected.name))
         throw Error("Выберите файл экспорта UniFlow 2 (.json).");
       if (selected.size > JSON_IMPORT_BYTES)
-        throw Error("Размер JSON не должен превышать 1 МБ.");
+        throw Error("Размер JSON не должен превышать 1,99 МБ.");
       const bytes = await selected.arrayBuffer();
       if (!root.isConnected || version !== generation) return;
       if (bytes.byteLength > JSON_IMPORT_BYTES)
-        throw Error("Размер JSON не должен превышать 1 МБ.");
+        throw Error("Размер JSON не должен превышать 1,99 МБ.");
       let text;
       try {
         text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
@@ -217,7 +217,7 @@ export function createJsonImportEditor({
     el(
       "p",
       { class: "notice-info" },
-      "JSON экспорта UniFlow 2, UTF-8, до 1 МБ. Импорт заменяет назначения и справочники ВСЕХ групп. Сравнение учитывает текущий черновик. Файл не заменяет задания, объявления, обращения, посещаемость, историю, разрешения исходных конфликтов и настройки доступа. Публикация выполняется отдельно.",
+      "JSON экспорта UniFlow 2, UTF-8, до 1,99 МБ. Импорт заменяет назначения и справочники ВСЕХ групп. Сравнение учитывает текущий черновик. Файл не заменяет задания, объявления, обращения, посещаемость, историю, разрешения исходных конфликтов и настройки доступа. Публикация выполняется отдельно.",
     ),
     field("Файл JSON", file),
     el(

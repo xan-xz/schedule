@@ -61,16 +61,41 @@ export function guardInitialChoice(
   form.dataset.choiceBound = "true";
   const group = form.querySelector('[name="g"]');
   const faculty = form.querySelector('[name="faculty"]');
+  const course = form.querySelector('[name="course"]');
+  const specialty = form.querySelector('[name="specialty"]');
   const subgroup = form.querySelector('[name="subgroup"]');
   const search = form.querySelector("[data-choice-search]");
   const send = form.querySelector('[type="submit"]');
   const options = [...group.options].slice(1);
+  const facultyOptions = faculty ? [...faculty.options].slice(1) : [];
+  const specialtyOptions = specialty ? [...specialty.options].slice(1) : [];
+  function narrow(select, options, predicate) {
+    for (const option of options) option.hidden = !predicate(option);
+    if (select?.selectedOptions[0]?.hidden) select.value = "";
+  }
   function filterOptions() {
     const term = search.value.trim().toLocaleLowerCase();
-    group.disabled = search.disabled = !!faculty && !faculty.value;
+    if (faculty) faculty.disabled = !course?.value;
+    if (specialty) specialty.disabled = !faculty?.value;
+    narrow(faculty, facultyOptions, (option) =>
+      (option.dataset.courses || "").split(",").includes(course?.value),
+    );
+    narrow(
+      specialty,
+      specialtyOptions,
+      (option) =>
+        option.dataset.course === course?.value &&
+        option.dataset.faculty === faculty?.value,
+    );
+    group.disabled = search.disabled =
+      (!!course && !course.value) ||
+      (!!faculty && !faculty.value) ||
+      (!!specialty && !specialty.value);
     for (const option of options)
       option.hidden =
+        (!!course && option.dataset.course !== course.value) ||
         (!!faculty && option.dataset.faculty !== faculty.value) ||
+        (!!specialty && option.dataset.specialty !== specialty.value) ||
         !option.dataset.search.toLocaleLowerCase().includes(term);
     if (group.selectedOptions[0]?.hidden) group.value = "";
     update();
@@ -102,16 +127,29 @@ export function guardInitialChoice(
     form.dataset.touched = "true";
     update();
   });
+  course?.addEventListener("change", () => {
+    form.dataset.touched = "true";
+    if (faculty) faculty.value = "";
+    if (specialty) specialty.value = "";
+    group.value = "";
+    filterOptions();
+  });
+  faculty?.addEventListener("change", () => {
+    form.dataset.touched = "true";
+    if (specialty) specialty.value = "";
+    group.value = "";
+    filterOptions();
+  });
+  specialty?.addEventListener("change", () => {
+    form.dataset.touched = "true";
+    group.value = "";
+    filterOptions();
+  });
   subgroup.addEventListener("change", () => {
     form.dataset.touched = "true";
   });
   search.addEventListener("input", () => {
     form.dataset.touched = "true";
-    filterOptions();
-  });
-  faculty?.addEventListener("change", () => {
-    form.dataset.touched = "true";
-    group.value = "";
     filterOptions();
   });
   form.addEventListener("submit", (event) => {
@@ -140,11 +178,15 @@ export function readChoiceForm(
   const search = form.querySelector("[data-choice-search]");
   const group = form.querySelector('[name="g"]');
   const faculty = form.querySelector('[name="faculty"]');
+  const course = form.querySelector('[name="course"]');
+  const specialty = form.querySelector('[name="specialty"]');
   const subgroup = form.querySelector('[name="subgroup"]');
   if (!search || !group || !subgroup) return null;
   return {
     groupId: group.value,
+    course: course?.value || "",
     facultyId: faculty?.value || "",
+    specialty: specialty?.value || "",
     subgroup: subgroup.value,
     search: search.value,
     touched: form.dataset.touched === "true",
@@ -156,9 +198,13 @@ export function readChoiceForm(
           ? "group"
           : document?.activeElement === faculty
             ? "faculty"
-            : document?.activeElement === subgroup
-              ? "subgroup"
-              : "",
+            : document?.activeElement === course
+              ? "course"
+              : document?.activeElement === specialty
+                ? "specialty"
+                : document?.activeElement === subgroup
+                  ? "subgroup"
+                  : "",
     selectionStart: search.selectionStart,
     selectionEnd: search.selectionEnd,
   };

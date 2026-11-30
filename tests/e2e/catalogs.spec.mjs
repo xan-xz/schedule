@@ -107,6 +107,7 @@ test("group metadata is literal searchable durable draft data and requires reaut
   await dialog
     .getByLabel("Публичный код группы", { exact: true })
     .fill("IT-2030");
+  await dialog.getByLabel("Курс", { exact: true }).selectOption("2");
   await dialog
     .getByLabel("Специальность", { exact: true })
     .fill("Информационные системы");
@@ -143,6 +144,7 @@ test("group metadata is literal searchable durable draft data and requires reaut
     .data.groups.find((group) => group.code === "IT-2030");
   expect(group).toMatchObject({
     name: literal,
+    course: "2",
     specialty: "Информационные системы",
     language: "kk",
     subgroups: ["А", "Б"],
@@ -282,6 +284,10 @@ test("used group replacement survives reauthentication as a primitive intent and
     .getByRole("dialog")
     .getByLabel("Название / имя", { exact: true })
     .fill("Замена группы");
+  await page
+    .getByRole("dialog")
+    .getByLabel("Курс", { exact: true })
+    .selectOption("2");
   await save(page);
   await row(page, "06-057-25-11")
     .getByRole("button", { name: "Удалить", exact: true })
@@ -306,6 +312,7 @@ test("used group replacement survives reauthentication as a primitive intent and
   await dialog
     .getByLabel("Название / имя", { exact: true })
     .fill("Третья группа");
+  await dialog.getByLabel("Курс", { exact: true }).selectOption("2");
   await save(page);
   await row(page, "Замена группы")
     .getByRole("button", { name: "Удалить", exact: true })

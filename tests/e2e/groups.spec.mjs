@@ -9,8 +9,24 @@ const compatibility = JSON.parse(
 );
 
 const initialGroups = [
-  { id: "g-main", code: "MAIN", name: "06-057-25-11", subgroups: ["А", "Б"] },
-  { id: "g-other", code: "OTHER", name: "06-057-25-18", subgroups: ["А", "Б"] },
+  {
+    id: "g-main",
+    code: "MAIN",
+    name: "06-057-25-11",
+    course: "2",
+    facultyId: "faculty-business",
+    specialty: "КСиПО",
+    subgroups: ["А", "Б"],
+  },
+  {
+    id: "g-other",
+    code: "OTHER",
+    name: "06-057-25-18",
+    course: "2",
+    facultyId: "faculty-business",
+    specialty: "КСиПО",
+    subgroups: ["А", "Б"],
+  },
 ];
 const studentPath = "/schedule/";
 const groupSelect = (page) =>
@@ -65,12 +81,24 @@ async function liveGroups(page, { groups = initialGroups } = {}) {
   };
 }
 async function choose(page, group = "g-main", subgroup = "А") {
+  await selectCascade(page);
   await groupSelect(page).selectOption(group);
   await subgroupSelect(page).selectOption(subgroup);
   await saveChoice(page).click();
   await expect(
     page.getByRole("heading", { name: "Сегодня", exact: true }),
   ).toBeVisible();
+}
+async function selectCascade(page) {
+  await page
+    .getByRole("combobox", { name: "Курс", exact: true })
+    .selectOption("2");
+  await page
+    .getByRole("combobox", { name: "Факультет", exact: true })
+    .selectOption("faculty-business");
+  await page
+    .getByRole("combobox", { name: "Направление", exact: true })
+    .selectOption("КСиПО");
 }
 async function more(page) {
   await page.getByRole("button", { name: "Ещё", exact: true }).click();
@@ -99,14 +127,22 @@ test("first visit requires an explicit searched group and subgroup; a return vis
   await expect(
     page.getByRole("heading", { name: "Выбери свою группу", exact: true }),
   ).toBeFocused();
-  const facultyName = page.getByRole("paragraph").filter({
-    hasText: "Факультет бизнеса и цифровых технологий",
-  });
-  await expect(facultyName).toBeVisible();
+  await expect(
+    page.getByRole("combobox", { name: "Курс", exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole("navigation", { name: "Основные разделы" }),
   ).toBeHidden();
   await expect(saveChoice(page)).toBeDisabled();
+  await page
+    .getByRole("combobox", { name: "Курс", exact: true })
+    .selectOption("2");
+  await page
+    .getByRole("combobox", { name: "Факультет", exact: true })
+    .selectOption("faculty-business");
+  await page
+    .getByRole("combobox", { name: "Направление", exact: true })
+    .selectOption("КСиПО");
   await page
     .getByRole("searchbox", { name: "Найти группу", exact: true })
     .fill("06-057-25-18");
@@ -147,7 +183,9 @@ test("first visit requires an explicit searched group and subgroup; a return vis
   ).toHaveCount(0);
   await expect(page.locator("#identity")).toContainText("06-057-25-18 · Б");
   await more(page);
-  await expect(facultyName).toBeVisible();
+  await expect(
+    page.getByRole("combobox", { name: "Направление", exact: true }),
+  ).toHaveValue("КСиПО");
   await subgroupSelect(page).selectOption("all");
   await page.reload();
   await expect(
@@ -264,6 +302,7 @@ test("a catalogue refresh keeps an unconfirmed group after focus leaves the choo
   });
   await page.goto(studentPath);
   await expect(page.locator("[data-group-choice]")).toBeVisible();
+  await selectCascade(page);
   await groupSelect(page).selectOption("g-main");
   await page
     .getByRole("heading", { name: "Выбери свою группу", exact: true })

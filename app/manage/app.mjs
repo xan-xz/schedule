@@ -1474,6 +1474,20 @@ function catalogForm(entity, id) {
         ],
       },
       {
+        name: "course",
+        label: "Курс",
+        type: "select",
+        value: old?.course || "",
+        required: true,
+        options: [
+          { value: "", label: "Выберите курс" },
+          ...[1, 2, 3, 4].map((course) => ({
+            value: String(course),
+            label: course + " курс",
+          })),
+        ],
+      },
+      {
         name: "code",
         label: "Публичный код группы",
         value: old?.code,

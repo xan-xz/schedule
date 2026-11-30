@@ -212,7 +212,6 @@ test("global changes are paged forty at a time and changing pages or files remov
   page,
 }) => {
   const manager = await setup(page, (d) => {
-    d.groups.push({ id: "other", name: "Другая группа", subgroups: ["А"] });
     d.rooms.push(
       ...Array.from({ length: 81 }, (_, i) => ({
         id: "r-" + i,
@@ -230,7 +229,7 @@ test("global changes are paged forty at a time and changing pages or files remov
   await preview(dialog);
   await ready(dialog);
   await expect(dialog.locator("[data-json-change]")).toHaveCount(40);
-  await expect(dialog.locator(".batch-count")).toContainText("Групп: 2 → 2");
+  await expect(dialog.locator(".batch-count")).toContainText("Групп: 1 → 1");
   await dialog.getByLabel(ack).check();
   await dialog
     .getByRole("button", { name: "Следующие изменения", exact: true })
@@ -515,10 +514,18 @@ test("removing the viewed group through an explicit global import selects a rema
 }) => {
   const manager = await setup(page, (d) => {
     d.tasks = [];
-    d.groups.push({ id: "other", name: "Новая группа", subgroups: ["А", "Б"] });
   });
   const input = manager.state().data;
-  input.groups = input.groups.filter((group) => group.id === "other");
+  input.groups = [
+    {
+      id: "other",
+      name: "Новая группа",
+      course: "2",
+      facultyId: "faculty-business",
+      specialty: "КСиПО",
+      subgroups: ["А", "Б"],
+    },
+  ];
   input.lessons.forEach((lesson) => {
     lesson.groupId = "other";
   });
@@ -527,7 +534,7 @@ test("removing the viewed group through an explicit global import selects a rema
   await file(dialog, raw(input));
   await preview(dialog);
   await ready(dialog);
-  await expect(dialog.locator(".batch-count")).toContainText("Групп: 2 → 1");
+  await expect(dialog.locator(".batch-count")).toContainText("Групп: 1 → 1");
   await dialog.getByLabel(ack).check();
   await apply(dialog).click();
   await expect(dialog).not.toBeVisible();

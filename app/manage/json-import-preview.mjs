@@ -1,13 +1,13 @@
 import { clone, mutate, DAYS } from "../core.mjs";
 import { assertDraftRecoverable, draftFingerprint } from "./drafts.mjs";
 
-export const JSON_IMPORT_BYTES = 1_000_000;
+export const JSON_IMPORT_BYTES = 1_990_000;
 const specs = [
   ["faculties", "Факультеты", "name"],
   [
     "groups",
     "Группы",
-    "name subgroups specialty language code facultyId archivedAt deletedAt",
+    "name subgroups specialty course language code facultyId archivedAt deletedAt",
   ],
   ["subjects", "Предметы", "name shortName color"],
   ["teachers", "Преподаватели", "name subjects"],
@@ -42,6 +42,7 @@ const labels = {
   name: "Название",
   subgroups: "Подгруппы",
   specialty: "Специальность",
+  course: "Курс",
   language: "Язык",
   code: "Код",
   archivedAt: "Архив",
@@ -137,7 +138,7 @@ export function previewJsonImport(
     raw.length > JSON_IMPORT_BYTES ||
     new TextEncoder().encode(raw).length > JSON_IMPORT_BYTES
   )
-    throw Error("Размер JSON не должен превышать 1 МБ.");
+    throw Error("Размер JSON не должен превышать 1,99 МБ.");
   let input;
   try {
     input = JSON.parse(raw.replace(/^\uFEFF/, ""));

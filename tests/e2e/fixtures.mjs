@@ -1,5 +1,20 @@
 export const fixture = {
-  groups: [{ id: "g-main", name: "06-057-25-11", subgroups: ["А", "Б"] }],
+  faculties: [
+    {
+      id: "faculty-business",
+      name: "Факультет бизнеса и цифровых технологий",
+    },
+  ],
+  groups: [
+    {
+      id: "g-main",
+      name: "06-057-25-11",
+      course: "2",
+      facultyId: "faculty-business",
+      specialty: "КСиПО",
+      subgroups: ["А", "Б"],
+    },
+  ],
   subjects: [
     { id: "math", name: "Алгоритмы", color: "#7957d5" },
     { id: "systems", name: "Операционные системы", color: "#7957d5" },

@@ -10,8 +10,11 @@ import {
 import { loadedLayout, loadLayout } from "./lib/layout-loader.mjs";
 import {
   facultyChoices,
+  courseChoices,
+  groupCourse,
   groupFaculty,
   isGroupActive,
+  specialtyChoices,
   UNASSIGNED_FACULTY,
 } from "./group-state.mjs";
 import { el, button, field, select, download } from "./lib/dom.mjs";
@@ -1142,16 +1145,39 @@ function renderGroupChoice() {
     invited?.id ||
     (S.choiceReason === "subgroupUnavailable" ? current?.id : "") ||
     "";
+  let draftCourse = groupCourse(
+    draftGroup ? groups.find((group) => group.id === draftGroup) : null,
+  );
+  draftCourse ||= initialChoice?.course || "";
   let draftFaculty =
     initialChoice?.facultyId ||
     (draftGroup
       ? groupFaculty(groups.find((group) => group.id === draftGroup))
       : "");
+  let draftSpecialty =
+    initialChoice?.specialty ||
+    (draftGroup
+      ? groups.find((group) => group.id === draftGroup)?.specialty || ""
+      : "");
+  const courseSelect = select(
+    [],
+    draftCourse,
+    () => {
+      draftCourse = courseSelect.value;
+      draftFaculty = "";
+      draftSpecialty = "";
+      draftGroup = "";
+      updateGroups(false);
+    },
+    { name: "course" },
+  );
+  const courseField = field(t("course"), courseSelect);
   const facultySelect = select(
     [],
     "",
     () => {
       draftFaculty = facultySelect.value;
+      draftSpecialty = "";
       draftGroup = "";
       updateGroups(false);
     },
@@ -1159,6 +1185,17 @@ function renderGroupChoice() {
   );
   const facultyField = field(t("faculty"), facultySelect);
   const facultyNotice = el("p", { class: "notice" }, t("unassignedFaculty"));
+  const specialtySelect = select(
+    [],
+    draftSpecialty,
+    () => {
+      draftSpecialty = specialtySelect.value;
+      draftGroup = "";
+      updateGroups(false);
+    },
+    { name: "specialty" },
+  );
+  const specialtyField = field(t("specialty"), specialtySelect);
   let draftSubgroup =
     initialChoice?.touched &&
     validSubgroup(
@@ -1216,14 +1253,31 @@ function renderGroupChoice() {
   function updateGroups(preserveSelection) {
     groups = availableGroups();
     const selected = groups.find((group) => group.id === draftGroup);
-    const faculties = facultyChoices(data() || {}, t("unassignedFaculty"));
+    if (preserveSelection && selected) {
+      draftCourse = groupCourse(selected);
+      draftFaculty = groupFaculty(selected);
+      draftSpecialty = selected.specialty || "";
+    }
+    const courses = courseChoices(data() || {});
+    if (!courses.some((course) => course.id === draftCourse)) draftCourse = "";
+    courseSelect.replaceChildren(
+      el("option", { value: "" }, t("chooseCourse")),
+      ...courses.map((course) =>
+        el("option", { value: course.id }, course.name),
+      ),
+    );
+    courseSelect.value = draftCourse;
+    const faculties = facultyChoices(
+      data() || {},
+      t("unassignedFaculty"),
+      draftCourse,
+    );
     const hasFaculties = faculties.some(
       (faculty) => faculty.id !== UNASSIGNED_FACULTY,
     );
-    if (preserveSelection && selected) draftFaculty = groupFaculty(selected);
     if (!faculties.some((faculty) => faculty.id === draftFaculty))
       draftFaculty = "";
-    facultyField.hidden = !hasFaculties;
+    facultyField.hidden = !draftCourse || !hasFaculties;
     facultyNotice.hidden = hasFaculties || !faculties.length;
     facultySelect.replaceChildren(
       el("option", { value: "" }, t("chooseFaculty")),
@@ -1232,12 +1286,28 @@ function renderGroupChoice() {
       ),
     );
     facultySelect.value = draftFaculty;
-    groupSelect.disabled = hasFaculties && !draftFaculty;
+    const specialties = specialtyChoices(
+      data() || {},
+      draftCourse,
+      draftFaculty,
+    );
+    if (!specialties.includes(draftSpecialty)) draftSpecialty = "";
+    specialtyField.hidden = !draftCourse || !draftFaculty;
+    specialtySelect.replaceChildren(
+      el("option", { value: "" }, t("chooseSpecialty")),
+      ...specialties.map((specialty) =>
+        el("option", { value: specialty }, specialty),
+      ),
+    );
+    specialtySelect.value = draftSpecialty;
+    groupSelect.disabled = !draftCourse || !draftFaculty || !draftSpecialty;
     search.disabled = groupSelect.disabled;
     const term = search.value.trim().toLocaleLowerCase();
     const matches = groups.filter(
       (group) =>
-        (!hasFaculties || groupFaculty(group) === draftFaculty) &&
+        groupCourse(group) === draftCourse &&
+        groupFaculty(group) === draftFaculty &&
+        (group.specialty || "") === draftSpecialty &&
         (group.name + " " + (group.specialty || ""))
           .toLocaleLowerCase()
           .includes(term),
@@ -1271,8 +1341,10 @@ function renderGroupChoice() {
       "data-group-choice": "",
       "data-touched": initialChoice?.touched ? "true" : "false",
     },
+    courseField,
     facultyField,
     facultyNotice,
+    specialtyField,
     field(t("searchGroup"), search),
     field(t("group"), groupSelect),
     subgroupField,
@@ -1293,8 +1365,10 @@ function renderGroupChoice() {
     );
     if (
       !selected ||
+      groupCourse(selected) !== courseSelect.value ||
       (!facultyField.hidden &&
         groupFaculty(selected) !== facultySelect.value) ||
+      selected.specialty !== specialtySelect.value ||
       !validSubgroup(selected, subgroupSelect.value)
     ) {
       error.textContent = t("groupUnavailable");
@@ -1328,7 +1402,11 @@ function renderGroupChoice() {
             ? groupSelect
             : initialChoice.focus === "faculty"
               ? facultySelect
-              : subgroupSelect;
+              : initialChoice.focus === "specialty"
+                ? specialtySelect
+                : initialChoice.focus === "course"
+                  ? courseSelect
+                  : subgroupSelect;
       if (!target.isConnected) return;
       target.focus({ preventScroll: true });
       if (target === search)
@@ -1444,15 +1522,27 @@ async function reminderChange(value) {
 }
 function renderMore() {
   const group = data().groups.find((g) => g.id === S.settings.groupId);
-  const faculties = facultyChoices(data(), t("unassignedFaculty"));
-  const hasFaculties = faculties.some(
-    (faculty) => faculty.id !== UNASSIGNED_FACULTY,
-  );
-  const facultySelect = select(
-    faculties.map(({ id, name }) => [id, name]),
-    groupFaculty(group),
-    () => updateGroups(),
-  );
+  let selectedCourse = groupCourse(group);
+  let selectedFaculty = groupFaculty(group);
+  let selectedSpecialty = group?.specialty || "";
+  const courseSelect = select([], selectedCourse, () => {
+    selectedCourse = courseSelect.value;
+    selectedFaculty = "";
+    selectedSpecialty = "";
+    groupSelect.value = "";
+    updateGroups();
+  });
+  const facultySelect = select([], selectedFaculty, () => {
+    selectedFaculty = facultySelect.value;
+    selectedSpecialty = "";
+    groupSelect.value = "";
+    updateGroups();
+  });
+  const specialtySelect = select([], selectedSpecialty, () => {
+    selectedSpecialty = specialtySelect.value;
+    groupSelect.value = "";
+    updateGroups();
+  });
   const groupSelect = select(
     [],
     S.settings.groupId,
@@ -1466,9 +1556,49 @@ function renderMore() {
     oninput: () => updateGroups(),
   });
   function updateGroups() {
+    const courses = courseChoices(data());
+    if (!courses.some((course) => course.id === selectedCourse))
+      selectedCourse = courses.length === 1 ? courses[0].id : "";
+    courseSelect.replaceChildren(
+      el("option", { value: "" }, t("chooseCourse")),
+      ...courses.map((course) =>
+        el("option", { value: course.id }, course.name),
+      ),
+    );
+    courseSelect.value = selectedCourse;
+    const faculties = facultyChoices(
+      data(),
+      t("unassignedFaculty"),
+      selectedCourse,
+    );
+    if (!faculties.some((item) => item.id === selectedFaculty))
+      selectedFaculty = faculties.length === 1 ? faculties[0].id : "";
+    facultySelect.replaceChildren(
+      el("option", { value: "" }, t("chooseFaculty")),
+      ...faculties.map((item) => el("option", { value: item.id }, item.name)),
+    );
+    facultySelect.value = selectedFaculty;
+    const specialties = specialtyChoices(
+      data(),
+      selectedCourse,
+      selectedFaculty,
+    );
+    if (!specialties.includes(selectedSpecialty))
+      selectedSpecialty = specialties.length === 1 ? specialties[0] : "";
+    specialtySelect.replaceChildren(
+      el("option", { value: "" }, t("chooseSpecialty")),
+      ...specialties.map((name) => el("option", { value: name }, name)),
+    );
+    specialtySelect.value = selectedSpecialty;
+    facultySelect.disabled = !selectedCourse;
+    specialtySelect.disabled = !selectedFaculty;
+    groupSelect.disabled = !selectedSpecialty;
+    search.disabled = !selectedSpecialty;
     const matches = availableGroups().filter(
       (g) =>
-        (!hasFaculties || groupFaculty(g) === facultySelect.value) &&
+        groupCourse(g) === selectedCourse &&
+        groupFaculty(g) === selectedFaculty &&
+        (g.specialty || "") === selectedSpecialty &&
         (g.name + " " + (g.specialty || ""))
           .toLowerCase()
           .includes(search.value.toLowerCase()),
@@ -1560,11 +1690,9 @@ function renderMore() {
     reportLink("bug"),
   );
   return [
-    ...(hasFaculties
-      ? [field(t("faculty"), facultySelect)]
-      : faculties.length
-        ? [el("p", { class: "notice" }, t("unassignedFaculty"))]
-        : []),
+    field(t("course"), courseSelect),
+    field(t("faculty"), facultySelect),
+    field(t("specialty"), specialtySelect),
     field(t("searchGroup"), search),
     field(t("group"), groupSelect),
     field(

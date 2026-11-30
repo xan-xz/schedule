@@ -331,6 +331,10 @@ const en = {
 Object.assign(ru, {
   chooseGroup: "Выбери группу",
   chooseFaculty: "Выбери факультет",
+  chooseCourse: "Выбери курс",
+  chooseSpecialty: "Выбери направление",
+  course: "Курс",
+  specialty: "Направление",
   faculty: "Факультет",
   unassignedFaculty: PUBLIC_DEFAULT_FACULTY_LABELS.ru,
   subscriptionHelp:
@@ -342,6 +346,10 @@ Object.assign(ru, {
 Object.assign(kk, {
   chooseGroup: "Топты таңда",
   chooseFaculty: "Факультетті таңда",
+  chooseCourse: "Курсты таңда",
+  chooseSpecialty: "Бағытты таңда",
+  course: "Курс",
+  specialty: "Бағыт",
   faculty: "Факультет",
   unassignedFaculty: PUBLIC_DEFAULT_FACULTY_LABELS.kk,
   subscriptionHelp:
@@ -353,6 +361,10 @@ Object.assign(kk, {
 Object.assign(en, {
   chooseGroup: "Choose a group",
   chooseFaculty: "Choose a faculty",
+  chooseCourse: "Choose a course",
+  chooseSpecialty: "Choose a major",
+  course: "Course",
+  specialty: "Major",
   faculty: "Faculty",
   unassignedFaculty: PUBLIC_DEFAULT_FACULTY_LABELS.en,
   subscriptionHelp:

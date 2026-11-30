@@ -510,7 +510,15 @@ export function validate(data) {
 }
 const CATALOG_ENTITIES = ["groups", "teachers", "subjects", "rooms"];
 const CATALOG_FIELDS = {
-  groups: ["name", "code", "specialty", "language", "subgroups", "facultyId"],
+  groups: [
+    "name",
+    "code",
+    "specialty",
+    "course",
+    "language",
+    "subgroups",
+    "facultyId",
+  ],
   teachers: ["name", "subjects"],
   subjects: ["name", "shortName", "color"],
   rooms: ["name", "capacity", "capacityEstimated", "building", "floor", "note"],
@@ -558,6 +566,11 @@ function validateCatalogItem(entity, item, { authored = false } = {}) {
     optionalText(item, "code", 80);
     optionalText(item, "specialty", 160);
     optionalText(item, "facultyId", 60);
+    if (
+      item.course !== undefined &&
+      !["1", "2", "3", "4"].includes(String(item.course))
+    )
+      fail("Курс группы должен быть от 1 до 4");
     if (
       item.language !== undefined &&
       !["", "ru", "kk", "en"].includes(item.language)
