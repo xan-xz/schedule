@@ -256,10 +256,24 @@ async function api(action, extra = {}) {
       throw error;
     }
   }
+  const serializedBody = JSON.stringify({ action, token: S.token, ...extra });
+  const requestHeaders = { "Content-Type": "application/json", apikey: KEY };
+  let requestBody = serializedBody;
+  if (
+    new TextEncoder().encode(serializedBody).byteLength > 512_000 &&
+    typeof CompressionStream === "function"
+  ) {
+    requestBody = await new Response(
+      new Blob([serializedBody])
+        .stream()
+        .pipeThrough(new CompressionStream("gzip")),
+    ).arrayBuffer();
+    requestHeaders["x-uniflow-content-encoding"] = "gzip";
+  }
   const r = await fetch(API + "/functions/v1/uniflow-api", {
     method: "POST",
-    headers: { "Content-Type": "application/json", apikey: KEY },
-    body: JSON.stringify({ action, token: S.token, ...extra }),
+    headers: requestHeaders,
+    body: requestBody,
     signal: AbortSignal.timeout(20000),
   });
   let data;
