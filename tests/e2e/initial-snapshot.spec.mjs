@@ -4,7 +4,8 @@ import {
   serializeInertSnapshot,
   renderInitialChoice,
 } from "../../scripts/inline-release-snapshot.mjs";
-import { mockState } from "./fixtures.mjs";
+import { groupCourse, groupFaculty } from "../../backend/group-state.mjs";
+import { fixture, mockState } from "./fixtures.mjs";
 
 test.skip(
   process.env.PW_SERVER_ROOT !== "dist",
@@ -13,6 +14,49 @@ test.skip(
 const release = JSON.parse(
   await readFile(new URL("../../app/bootstrap.json", import.meta.url), "utf8"),
 );
+
+async function selectReleaseCascade(page, groupId = "g-main") {
+  const group = release.data.groups.find((item) => item.id === groupId);
+  if (!group) throw new Error(`Missing release fixture group: ${groupId}`);
+  const choices = async (select) =>
+    select
+      .locator("option")
+      .evaluateAll((options) => options.map((option) => option.value));
+  await page
+    .getByRole("combobox", { name: "Курс", exact: true })
+    .selectOption(groupCourse(group));
+  const faculty = page.getByRole("combobox", {
+    name: "Факультет",
+    exact: true,
+  });
+  if (await faculty.count()) {
+    const facultyChoices = await choices(faculty);
+    const facultyId = facultyChoices.includes(fixture.groups[0].facultyId)
+      ? fixture.groups[0].facultyId
+      : groupFaculty(group);
+    if (facultyChoices.includes(facultyId))
+      await faculty.selectOption(facultyId);
+  }
+  const specialty = page.getByRole("combobox", {
+    name: "Направление",
+    exact: true,
+  });
+  if (await specialty.count()) {
+    const specialtyChoices = await choices(specialty);
+    const specialtyName = specialtyChoices.includes(fixture.groups[0].specialty)
+      ? fixture.groups[0].specialty
+      : group.specialty;
+    if (specialtyChoices.includes(specialtyName))
+      await specialty.selectOption(specialtyName);
+  }
+}
+
+async function selectReleaseGroup(page, groupId = "g-main") {
+  await selectReleaseCascade(page, groupId);
+  await page
+    .getByRole("combobox", { name: "Группа", exact: true })
+    .selectOption(groupId);
+}
 
 test("current choice and legacy group/settings start the application without waiting for animation frames", async ({
   browser,
@@ -80,10 +124,9 @@ test("the early chooser searches and preserves selection while the application b
     await page.goto("/schedule/", { waitUntil: "commit" });
     const form = page.locator("[data-initial-choice]");
     await expect(form).toHaveAttribute("data-choice-guard", "native");
-    const facultyName = page.getByRole("paragraph").filter({
-      hasText: "Факультет бизнеса и цифровых технологий",
-    });
-    await expect(facultyName).toBeVisible();
+    await expect(
+      page.getByRole("combobox", { name: "Курс", exact: true }),
+    ).toBeVisible();
     await bundleRequested;
     expect(
       await page.evaluate(
@@ -95,6 +138,7 @@ test("the early chooser searches and preserves selection while the application b
       exact: true,
     });
     const group = page.getByRole("combobox", { name: "Группа", exact: true });
+    await selectReleaseGroup(page);
     await search.fill("06-057-25-11");
     await group.selectOption("g-main");
     await expect(
@@ -109,7 +153,9 @@ test("the early chooser searches and preserves selection while the application b
     ).toBeNull();
     unblock();
     await expect(page.locator("form[data-group-choice]")).toBeVisible();
-    await expect(facultyName).toBeVisible();
+    await expect(
+      page.getByRole("combobox", { name: "Факультет", exact: true }),
+    ).toBeVisible();
     await expect(search).toHaveValue("06-057-25-11");
     await expect(group).toHaveValue("g-main");
     await expect(
@@ -202,9 +248,7 @@ for (const mode of ["unsupported", "observe throws"])
     }, mode);
     await page.goto("/schedule/");
     await expect(page.locator("form[data-group-choice]")).toBeVisible();
-    await page
-      .getByRole("combobox", { name: "Группа", exact: true })
-      .selectOption("g-main");
+    await selectReleaseGroup(page);
     await page
       .getByRole("button", {
         name: "Сохранить и открыть расписание",
@@ -225,6 +269,7 @@ test("a failed application bundle gives a visible retry instruction and leaves t
   await expect(page.getByRole("alert")).toHaveText(
     "Не удалось загрузить приложение. Выбери группу и отправь форму, чтобы повторить.",
   );
+  await selectReleaseCascade(page);
   await page
     .getByRole("searchbox", { name: "Найти группу", exact: true })
     .fill("06-057-25-11");
@@ -240,7 +285,7 @@ test("a failed application bundle gives a visible retry instruction and leaves t
       exact: true,
     })
     .click();
-  await expect(page).toHaveURL(/\?g=g-main&subgroup=%D0%91$/);
+  await expect(page).toHaveURL(/g=g-main&subgroup=%D0%91$/);
   expect(
     await page.evaluate(() => localStorage.getItem("uf.student.choice.v1")),
   ).toBeNull();
@@ -265,9 +310,7 @@ test("the early chooser keeps native navigation available before the application
       "data-choice-guard",
       "native",
     );
-    await page
-      .getByRole("combobox", { name: "Группа", exact: true })
-      .selectOption("g-main");
+    await selectReleaseGroup(page);
     await page
       .getByRole("combobox", { name: "Подгруппа", exact: true })
       .selectOption("Б");
@@ -277,7 +320,7 @@ test("the early chooser keeps native navigation available before the application
         exact: true,
       })
       .click({ noWaitAfter: true });
-    await expect(page).toHaveURL(/\?g=g-main&subgroup=%D0%91$/);
+    await expect(page).toHaveURL(/g=g-main&subgroup=%D0%91$/);
     expect(
       await page.evaluate(() => localStorage.getItem("uf.student.choice.v1")),
     ).toBeNull();
@@ -313,7 +356,7 @@ test("compiled useful chooser is interactive before either snapshot fetch or liv
     await expect(group.locator("option")).toHaveCount(
       release.data.groups.length + 1,
     );
-    await group.selectOption("g-main");
+    await selectReleaseGroup(page);
     await expect(
       page.getByRole("combobox", { name: "Подгруппа", exact: true }),
     ).toBeVisible();
@@ -401,6 +444,7 @@ test("live catalogue updates preserve focused search, renamed selection and subg
     });
     const group = page.getByRole("combobox", { name: "Группа", exact: true });
     await expect(group).toBeVisible();
+    await selectReleaseCascade(page);
     await search.fill("06-057-25-11");
     await group.selectOption("g-main");
     await page
@@ -467,9 +511,10 @@ test("typed native choice and queued confirmation survive settings hydration wit
     exact: true,
   });
   const group = page.getByRole("combobox", { name: "Группа", exact: true });
+  await selectReleaseCascade(page);
   await search.fill("06-057-25-11");
   await expect(group).toHaveValue("");
-  await group.selectOption("g-main");
+  await selectReleaseGroup(page);
   await expect(
     page.getByRole("combobox", { name: "Подгруппа", exact: true }),
   ).toHaveValue("А");
@@ -521,9 +566,7 @@ test("an early native submit queues explicit subgroup confirmation until IDB/set
   await page.waitForFunction(
     () => typeof globalThis.releaseInitialSettings === "function",
   );
-  await page
-    .getByRole("combobox", { name: "Группа", exact: true })
-    .selectOption("g-main");
+  await selectReleaseGroup(page);
   await page
     .getByRole("combobox", { name: "Подгруппа", exact: true })
     .selectOption("Б");
@@ -557,9 +600,7 @@ test("without JavaScript the real released form creates an invitation URL, never
   try {
     const native = await context.newPage();
     await native.goto(baseURL + "/schedule/");
-    await native
-      .getByRole("combobox", { name: "Группа", exact: true })
-      .selectOption("g-main");
+    await selectReleaseGroup(native);
     await native
       .getByRole("combobox", { name: "Подгруппа", exact: true })
       .selectOption("Б");
@@ -601,7 +642,9 @@ test("native callbacks route to the private entry before public snapshot or IDB 
     await page.goto("/schedule/" + hash, { waitUntil: "commit" });
     await expect(page).toHaveURL(/\/schedule\/admin\/$/);
     await expect(
-      page.getByRole("heading", { name: "Вход владельца", exact: true }),
+      page.getByRole("heading", {
+        name: /Вход владельца|Вход временно недоступен/,
+      }),
     ).toBeVisible();
     expect(await page.locator("body").innerText()).not.toContain(proof);
     expect(

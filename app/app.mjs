@@ -1275,7 +1275,8 @@ function renderGroupChoice() {
     const hasFaculties = faculties.some(
       (faculty) => faculty.id !== UNASSIGNED_FACULTY,
     );
-    if (!faculties.some((faculty) => faculty.id === draftFaculty))
+    if (!hasFaculties && faculties.length === 1) draftFaculty = faculties[0].id;
+    else if (!faculties.some((faculty) => faculty.id === draftFaculty))
       draftFaculty = "";
     facultyField.hidden = !draftCourse || !hasFaculties;
     facultyNotice.hidden = hasFaculties || !faculties.length;

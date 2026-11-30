@@ -302,7 +302,22 @@ test("a catalogue refresh keeps an unconfirmed group after focus leaves the choo
   });
   await page.goto(studentPath);
   await expect(page.locator("[data-group-choice]")).toBeVisible();
-  await selectCascade(page);
+  if (process.env.PW_SERVER_ROOT === "dist") {
+    await page
+      .getByRole("combobox", { name: "Курс", exact: true })
+      .selectOption("2");
+    const faculty = page.getByRole("combobox", {
+      name: "Факультет",
+      exact: true,
+    });
+    if (await faculty.count()) await faculty.selectOption("__unassigned__");
+    const specialty = page.getByRole("combobox", {
+      name: "Направление",
+      exact: true,
+    });
+    if (await specialty.count())
+      await specialty.selectOption("Компьютерная инженерия");
+  } else await selectCascade(page);
   await groupSelect(page).selectOption("g-main");
   await page
     .getByRole("heading", { name: "Выбери свою группу", exact: true })
