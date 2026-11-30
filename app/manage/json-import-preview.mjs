@@ -151,6 +151,7 @@ export function previewJsonImport(
     data: input,
     allowSourceConflicts: true,
   }).data;
+  result.sourceConflictPairs = [...new Set(result.sourceConflictPairs || [])];
   // Existing replacement intents refer to the original server snapshot, not to
   // the already edited draft. Validate their eventual publication separately.
   mutate(before, user, "import", {
