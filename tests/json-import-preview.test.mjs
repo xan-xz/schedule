@@ -227,6 +227,32 @@ test("conflicting times, broken references and forged source permissions cannot 
     assert.throws(() => previewJsonImport(raw(input), d, owner));
   }
 });
+test("owner-confirmed room and teacher conflicts are tracked in the draft and survive publication validation", () => {
+  const d = data(),
+    input = structuredClone(d);
+  input.groups.push({
+    id: "g-other",
+    name: "06-057-25-12",
+    course: "2",
+    facultyId: "faculty-business",
+    specialty: "КСиПО",
+    subgroups: ["А", "Б"],
+  });
+  input.lessons.push({
+    ...input.lessons[0],
+    id: "other-group",
+    groupId: "g-other",
+    roomId: "205",
+  });
+  const plan = previewJsonImport(raw(input), d, owner);
+  assert.equal(plan.sourceConflictCount, 1);
+  assert.equal(plan.data.sourceConflictPairs.length, 1);
+  const published = mutate(plan.data, owner, "import", {
+    data: plan.data,
+    fromDraft: true,
+  });
+  assert.equal(published.data.sourceConflictPairs.length, 1);
+});
 test("empty-source compatibility follows the existing engine, and reference deletion is not hidden by private file payload", () => {
   const d = data(),
     input = structuredClone(d);

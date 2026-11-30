@@ -147,12 +147,16 @@ export function previewJsonImport(
   }
   if (!input || Array.isArray(input) || input.format !== "uniflow-2")
     throw Error("Нужен файл экспорта UniFlow 2.");
-  const result = mutate(data, user, "import", { data: input }).data;
+  const result = mutate(data, user, "import", {
+    data: input,
+    allowSourceConflicts: true,
+  }).data;
   // Existing replacement intents refer to the original server snapshot, not to
   // the already edited draft. Validate their eventual publication separately.
   mutate(before, user, "import", {
     data: result,
     catalogReplacements: replacements,
+    allowSourceConflicts: true,
   });
   // Publication creates its own real announcement/audit. The preview is read-only.
   result.announcements = clone(data.announcements);
@@ -240,6 +244,9 @@ export function previewJsonImport(
     summary,
     changes,
     totalChanges: changes.length,
+    sourceConflictCount: (result.sourceConflictPairs || []).filter(
+      (pair) => !(data.sourceConflictPairs || []).includes(pair),
+    ).length,
     namesBefore: names(data),
     namesAfter: names(result),
   };

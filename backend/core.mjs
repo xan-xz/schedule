@@ -80,6 +80,22 @@ export const lessonFingerprint = (l) =>
   ]);
 export const conflictPairKey = (a, b) =>
   [lessonFingerprint(a), lessonFingerprint(b)].sort().join("|");
+function importableSourceConflicts(data) {
+  const allowed = new Set(),
+    activeLessons = data.lessons.filter((lesson) =>
+      isGroupActive(data.groups.find((group) => group.id === lesson.groupId)),
+    );
+  for (let i = 0; i < activeLessons.length; i++)
+    for (let j = i + 1; j < activeLessons.length; j++) {
+      const a = activeLessons[i],
+        b = activeLessons[j];
+      if (a.day !== b.day || !weeksOverlap(a.week, b.week)) continue;
+      const issue = collision(a, b);
+      if (issue.startsWith("Преподаватель") || issue.startsWith("Аудитория"))
+        allowed.add(conflictPairKey(a, b));
+    }
+  return allowed;
+}
 export function sourceConflictAllowed(data, a, b) {
   return (
     (data.sourceConflictPairs || []).includes(conflictPairKey(a, b)) &&
@@ -1386,7 +1402,31 @@ export function mutate(input, user, op, payload = {}) {
     }
     // Only the existing database may grandfather conflicts; an uploaded file
     // cannot grant itself exceptions.
-    data.sourceConflictPairs = clone(input.sourceConflictPairs || []);
+    const existingSourceConflicts = new Set(input.sourceConflictPairs || []);
+    if (payload.allowSourceConflicts === true && !payload.fromDraft) {
+      data.sourceConflictPairs = [
+        ...existingSourceConflicts,
+        ...importableSourceConflicts(data),
+      ];
+    } else if (payload.fromDraft === true) {
+      const requested = imported.sourceConflictPairs || [];
+      const importable = importableSourceConflicts(data);
+      if (
+        !Array.isArray(requested) ||
+        [...existingSourceConflicts].some(
+          (pair) => !requested.includes(pair),
+        ) ||
+        requested.some(
+          (pair) => !existingSourceConflicts.has(pair) && !importable.has(pair),
+        )
+      )
+        fail(
+          "Пересечения в черновике изменились. Повторите предпросмотр импорта.",
+        );
+      data.sourceConflictPairs = clone(requested);
+    } else {
+      data.sourceConflictPairs = [...existingSourceConflicts];
+    }
     data.sourceWarnings = clone(imported.sourceWarnings || []);
     data.source = clone(imported.source || null);
     const move = payload.fromDraft === true && singleDraftMove(input, data);

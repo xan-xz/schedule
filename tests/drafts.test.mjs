@@ -261,6 +261,13 @@ test("unknown changed fields and nested credentials cannot be silently persisted
   assert.throws(() => draftChanges(base(), data));
   assert.equal(f.db.rows.size, 0);
 });
+test("owner-confirmed source conflict fingerprints persist and recover with the draft", () => {
+  const before = base(),
+    after = structuredClone(before);
+  after.sourceConflictPairs = ["pair-fingerprint"];
+  const restored = recoverChanges(before, draftChanges(before, after)).data;
+  assert.deepEqual(restored.sourceConflictPairs, ["pair-fingerprint"]);
+});
 test("a completed transaction survives a new journal instance without requiring a token", async () => {
   const f = journal(),
     saved = await f.store.save("owner", input());

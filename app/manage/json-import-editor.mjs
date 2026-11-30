@@ -27,6 +27,20 @@ export function createJsonImportEditor({
   });
   const file = el("input", { type: "file", accept: ".json,application/json" });
   const acknowledgment = el("input", { type: "checkbox", onchange: controls });
+  const sourceConflictAcknowledgment = el("input", {
+    type: "checkbox",
+    onchange: controls,
+  });
+  const sourceConflictField = el(
+    "label",
+    { class: "batch-lesson", hidden: true },
+    sourceConflictAcknowledgment,
+    el(
+      "span",
+      {},
+      "Подтверждаю публикацию расписания с указанными пересечениями преподавателей и аудиторий",
+    ),
+  );
   const preview = el(
     "button",
     { type: "submit", class: "btn" },
@@ -39,8 +53,15 @@ export function createJsonImportEditor({
   function controls() {
     file.disabled = preview.disabled = pending || applied;
     acknowledgment.disabled = pending || applied || !plan?.totalChanges;
+    sourceConflictAcknowledgment.disabled =
+      pending || applied || !plan?.sourceConflictCount;
     apply.disabled =
-      pending || !plan?.totalChanges || (!applied && !acknowledgment.checked);
+      pending ||
+      !plan?.totalChanges ||
+      (!applied && !acknowledgment.checked) ||
+      (!applied &&
+        !!plan?.sourceConflictCount &&
+        !sourceConflictAcknowledgment.checked);
     apply.textContent = applied
       ? "Повторить сохранение"
       : "Добавить в черновик";
@@ -49,6 +70,8 @@ export function createJsonImportEditor({
     generation++;
     plan = null;
     acknowledgment.checked = false;
+    sourceConflictAcknowledgment.checked = false;
+    sourceConflictField.hidden = true;
     review.replaceChildren();
     status.textContent = error.textContent = "";
     onInvalidate();
@@ -59,6 +82,7 @@ export function createJsonImportEditor({
   function renderReview() {
     const list = el("div", { class: "batch-list" });
     const totalPages = Math.max(1, Math.ceil(plan.totalChanges / PAGE));
+    sourceConflictField.hidden = !plan.sourceConflictCount;
     page = Math.min(page, totalPages - 1);
     for (const change of jsonImportPage(plan, page)) {
       list.append(
@@ -86,6 +110,7 @@ export function createJsonImportEditor({
       () => {
         page--;
         acknowledgment.checked = false;
+        sourceConflictAcknowledgment.checked = false;
         renderReview();
         controls();
       },
@@ -96,6 +121,7 @@ export function createJsonImportEditor({
       () => {
         page++;
         acknowledgment.checked = false;
+        sourceConflictAcknowledgment.checked = false;
         renderReview();
         controls();
       },
@@ -108,6 +134,15 @@ export function createJsonImportEditor({
         { class: "batch-count" },
         `Изменений: ${plan.totalChanges}. Групп: ${plan.summary[0].beforeCount} → ${plan.summary[0].afterCount}.`,
       ),
+      ...(plan.sourceConflictCount
+        ? [
+            el(
+              "p",
+              { class: "notice-warn" },
+              `Предпросмотр нашёл пересечения преподавателей и аудиторий: ${plan.sourceConflictCount}. Импорт сохранит их как согласованные источником и покажет в сведениях расписания.`,
+            ),
+          ]
+        : []),
       el(
         "details",
         {},
@@ -230,6 +265,7 @@ export function createJsonImportEditor({
         "Подтверждаю замену назначений всех групп в локальном черновике",
       ),
     ),
+    sourceConflictField,
     el(
       "div",
       { class: "batch-actions" },

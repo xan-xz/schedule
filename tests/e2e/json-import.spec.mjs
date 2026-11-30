@@ -168,6 +168,48 @@ test("JSON preview is read-only, closed and accessible; confirmation saves a dur
   expect(manager.state().data.tasks).toEqual(before.data.tasks);
   expect(manager.state().data.announcements).toHaveLength(1);
 });
+test("resource conflicts require owner confirmation, are saved in the draft and publish as source exceptions", async ({
+  page,
+}) => {
+  const manager = await setup(page),
+    input = structuredClone(manager.state().data);
+  input.groups.push({
+    id: "g-other",
+    name: "06-057-25-12",
+    course: "2",
+    facultyId: "faculty-business",
+    specialty: "КСиПО",
+    subgroups: ["А", "Б"],
+  });
+  input.lessons.push({
+    ...input.lessons[0],
+    id: "other-group",
+    groupId: "g-other",
+    roomId: "205",
+  });
+  const dialog = await open(page);
+  await file(dialog, raw(input));
+  await preview(dialog);
+  await ready(dialog);
+  const sourceAck = dialog.getByLabel(
+    "Подтверждаю публикацию расписания с указанными пересечениями преподавателей и аудиторий",
+    { exact: true },
+  );
+  await expect(dialog).toContainText(
+    "пересечения преподавателей и аудиторий: 1",
+  );
+  await expect(apply(dialog)).toBeDisabled();
+  await dialog.getByLabel(ack, { exact: true }).check();
+  await expect(apply(dialog)).toBeDisabled();
+  await sourceAck.check();
+  await apply(dialog).click();
+  await expect(dialog).not.toBeVisible();
+  await saved(page);
+  expect(manager.state().data.sourceConflictPairs || []).toEqual([]);
+  await page.getByRole("button", { name: "Опубликовать", exact: true }).click();
+  await expect(page.locator("#toast")).toContainText("Черновик опубликован");
+  expect(manager.state().data.sourceConflictPairs).toHaveLength(1);
+});
 test("preview compares the current unpublished draft and survives fresh login recovery without publishing it", async ({
   page,
 }) => {

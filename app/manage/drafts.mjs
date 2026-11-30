@@ -25,6 +25,7 @@ const properties = [
   "siteSettings.teaching",
   "source",
   "sourceWarnings",
+  "sourceConflictPairs",
 ];
 const clone = (value) => structuredClone(value);
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -195,6 +196,15 @@ function property(data, path) {
         ),
       ),
     };
+  }
+  if (path === "sourceConflictPairs") {
+    if (
+      !Array.isArray(value) ||
+      value.length > 3000 ||
+      value.some((pair) => typeof pair !== "string" || pair.length > 4000)
+    )
+      throw Error("Неверный список разрешённых пересечений.");
+    return { present: true, value: [...new Set(value)] };
   }
   if (path === "siteSettings.appearance") {
     const allowed = [
